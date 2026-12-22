@@ -21,6 +21,19 @@
 - **Dayanıklı istemci**: Oturum (token) saklama, otomatik yeniden deneme, kısa süreli önbellek.
 
 ## Kurulum
+### Yazılımcı değilseniz: AI asistanınıza kurdurun
+Terminal komutu çalıştırabilen bir AI asistanına (Claude Code, Cursor, Codex vb.) şu mesajı yapıştırın:
+
+```text
+https://raw.githubusercontent.com/sinanerdinc/fintables/main/AGENTS.md adresindeki talimatları oku ve
+fintables'ı bilgisayarıma kur. Güvenlik kurallarına harfiyen uy.
+```
+
+Asistan kurulumu yapar ve programı Claude Desktop, Cursor gibi uygulamanıza bağlar. Şifrenizi asistana
+**yazmazsınız**: giriş adımında, kendi terminal pencerenizde açtığınız komuta siz girersiniz. Ayrıntılar:
+[AGENTS.md](AGENTS.md).
+
+### pip ile
 ```bash
 pip install fintables
 ```
