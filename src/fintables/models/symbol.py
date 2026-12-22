@@ -20,8 +20,8 @@ class ValueFormat(BaseModel):
 class DataItem(BaseModel):
     title: str
     value: Any = None
-    type: str
-    format: ValueFormat
+    type: str = "string"
+    format: ValueFormat = Field(default_factory=ValueFormat)
 
 
 class DataGroup(BaseModel):
@@ -38,7 +38,7 @@ class ChartSeries(BaseModel):
     title: str
     periods: list[Period] = []
     values: list[Any] = []
-    format: ValueFormat
+    format: ValueFormat = Field(default_factory=ValueFormat)
 
 
 class FinancialStatement(BaseModel):
@@ -62,13 +62,14 @@ class SymbolSummaryData(BaseModel):
     ipo_stats: bool = False
     sectors: list[Sector] = []
     inflation_affected: bool = False
-    multipliers: DataGroup
-    company_details: DataGroup
+    # Optional on purpose: this is an unofficial API, a missing block must not break the whole summary.
+    multipliers: DataGroup | None = None
+    company_details: DataGroup | None = None
     bars: list[ChartSeries] = []
     lines: list[ChartSeries] = []
-    income_statement: FinancialStatement
-    balance_statement: FinancialStatement
-    yield_: YieldAnalysis = Field(..., alias="yield")
+    income_statement: FinancialStatement | None = None
+    balance_statement: FinancialStatement | None = None
+    yield_: YieldAnalysis | None = Field(default=None, alias="yield")
 
 
 class SymbolSummary(BaseModel):

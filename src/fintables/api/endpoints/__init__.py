@@ -22,6 +22,7 @@ from fintables.api.endpoints.portfolio import (
     delete_portfolio,
     get_positions,
     list_portfolios,
+    resolve_portfolio,
     update_portfolio,
 )
 from fintables.api.endpoints.notifications import (
@@ -54,6 +55,7 @@ __all__ = [
     "get_fund",
     "get_fund_info",
     "list_portfolios",
+    "resolve_portfolio",
     "create_portfolio",
     "delete_portfolio",
     "update_portfolio",

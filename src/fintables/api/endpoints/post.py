@@ -16,6 +16,7 @@ async def list_posts(
         "/posts/",
         params=params,
         requires_auth=True,
+        cache_ttl=300,
     )
     return PostPage.model_validate(response.json())
 
@@ -28,5 +29,6 @@ async def get_post(
     response = await client.get(
         f"/posts/{slug}/",
         requires_auth=True,
+        cache_ttl=300,
     )
     return PostDetail.model_validate(response.json())

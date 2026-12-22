@@ -1,47 +1,47 @@
-import asyncio
 import typer
-from rich.console import Console
 
-from fintables.api.auth import login
 from fintables.api.client import FintablesClient
+from fintables.cli.runtime import console, run
 from fintables.config import settings
-from fintables.exceptions import AuthError
 from fintables.i18n import t
+from fintables.session import SessionStore
 
-console = Console()
 auth_app = typer.Typer(help=t("cli.cmd.auth"))
 
 
 @auth_app.command("login", help=t("cli.auth.login_help"))
 def auth_login(
-    email: str = typer.Option(None, "--email", "-e", help=t("cli.auth.email_help")),
-    username: str = typer.Option(None, "--username", "-u", help=t("cli.auth.username_help")),
+    email: str = typer.Option(None, "--email", "-e", "--username", "-u", help=t("cli.auth.email_help")),
     password: str = typer.Option(None, "--password", "-p", help=t("cli.auth.password_help")),
 ) -> None:
-    """Logs in with email and password to test connection."""
-    u = email or username or settings.email_or_username
-    p = password or settings.password
+    """Logs in and stores access/refresh tokens. Prompts for anything not configured."""
+    login_id = email or settings.email_or_username or typer.prompt(t("cli.auth.email_prompt"))
+    secret = password or settings.password or typer.prompt(t("cli.auth.password_prompt"), hide_input=True)
 
-    if not u or not p:
-        console.print(
-            f"{t('error.prefix')} {t('cli.auth.missing_credentials')}"
-        )
-        raise typer.Exit(code=1)
+    async def action(client: FintablesClient) -> None:
+        await client.login(login_id, secret)
+        console.print(f"[bold green]{t('cli.auth.login_success')}[/bold green]")
+        if settings.session_cache:
+            console.print(t("cli.auth.session_file", path=settings.session_file), soft_wrap=True)
 
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                access, refresh = await login(
-                    client._client,
-                    u,
-                    p,
-                    base_url=settings.base_url,
-                    headers=settings.default_headers,
-                )
-                console.print(f"[bold green]{t('cli.auth.login_success')}[/bold green]")
-                console.print(t("cli.auth.access_token", token=access[:8]))
-            except AuthError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
+    run(action)
 
-    asyncio.run(_run())
+
+@auth_app.command("logout", help=t("cli.auth.logout_help"))
+def auth_logout() -> None:
+    """Removes every stored session token."""
+    SessionStore(settings.session_file).clear()
+    console.print(t("cli.auth.logged_out"))
+
+
+@auth_app.command("status", help=t("cli.auth.status_help"))
+def auth_status() -> None:
+    """Shows which account has a stored session and the mobile identity sent to the API."""
+    store = SessionStore(settings.session_file)
+    active = store.active_login()
+    if active and store.load(active):
+        console.print(t("cli.auth.status_logged_in", login=active))
+    else:
+        console.print(t("cli.auth.status_logged_out"))
+    console.print(t("cli.auth.session_file", path=settings.session_file), soft_wrap=True)
+    console.print(t("cli.auth.client_identity", ua=settings.user_agent, impersonate=settings.impersonate), soft_wrap=True)

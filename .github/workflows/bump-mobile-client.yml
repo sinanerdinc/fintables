@@ -1,0 +1,91 @@
+name: Bump mobile client & release
+
+# One-click release when Fintables forces a new app version:
+# updates src/fintables/mobile_client.json, runs the tests, commits to main,
+# tags the next patch version, creates a GitHub release and publishes to PyPI.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "App build number (e.g. 337)"
+        required: true
+        type: string
+      build_version:
+        description: "App version (e.g. 2.29.7)"
+        required: true
+        type: string
+      release:
+        description: "Tag a new patch release and publish to PyPI"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Update mobile_client.json
+        run: python scripts/bump_mobile_client.py --build "${{ inputs.build_number }}" --version "${{ inputs.build_version }}"
+
+      - name: Run unit tests
+        run: |
+          uv sync --all-extras
+          uv run pytest
+
+      - name: Commit
+        id: commit
+        run: |
+          if git diff --quiet; then
+            echo "Mobile client already at ${{ inputs.build_number }} (${{ inputs.build_version }})."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: bump mobile client to ${{ inputs.build_number }} (${{ inputs.build_version }})"
+            git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag next patch version
+        id: tag
+        if: inputs.release
+        run: |
+          LAST=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          LAST=${LAST:-v0.0.0}
+          IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+          TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" --generate-notes \
+            --title "${{ steps.tag.outputs.tag }}" \
+            --notes "Mobile client identity: fintables-mobile/${{ inputs.build_number }} (${{ inputs.build_version }})"
+
+  publish:
+    needs: bump
+    if: inputs.release
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}
+    secrets:
+      PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}

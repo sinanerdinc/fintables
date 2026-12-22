@@ -2,13 +2,14 @@ import os
 import pytest
 from fintables import FintablesClient
 from fintables.config import settings
+from fintables.exceptions import APIError, EntitlementError
 
 HAS_CREDENTIALS = bool(
-    os.getenv("FINTABLES_PASSWORD")
-    or os.getenv("FINTABLES_EMAIL")
-    or os.getenv("FINTABLES_USERNAME")
-    or settings.password
+    (os.getenv("FINTABLES_EMAIL") or os.getenv("FINTABLES_USERNAME") or settings.email_or_username)
+    and (os.getenv("FINTABLES_PASSWORD") or settings.password)
 )
+
+pytestmark = pytest.mark.e2e
 
 skip_if_no_credentials = pytest.mark.skipif(
     not HAS_CREDENTIALS,
@@ -36,7 +37,6 @@ from fintables.api.endpoints import (
     # Notifications
     get_unread_status,
     list_notifications,
-    mark_notifications_as_read,
     # Memos
     create_memo,
     delete_memo,
@@ -48,6 +48,7 @@ from fintables.api.endpoints import (
     delete_portfolio,
     get_positions,
     list_portfolios,
+    resolve_portfolio,
     update_portfolio,
     # Posts
     get_post,
@@ -66,177 +67,120 @@ from fintables.api.endpoints import (
 @skip_if_no_credentials
 @pytest.mark.asyncio
 async def test_e2e_auth_flow():
-    """Auth login ve token doğrulama akışını test eder."""
+    """Login + refresh against the real API."""
     async with FintablesClient() as client:
-        # Client settings üzerinden login dene
-        if client.settings.email and client.settings.password:
-            access, refresh = await login(
-                client._client,
-                email=client.settings.email,
-                password=client.settings.password,
-            )
-            assert access is not None
-            assert refresh is not None
-
-            # Refresh token testi
-            new_access = await refresh_token(client._client, refresh)
-            assert new_access is not None
+        access, refresh = await login(
+            client._client,
+            email=client.settings.email_or_username,
+            password=client.settings.password,
+        )
+        assert access and refresh
+        assert await refresh_token(client._client, refresh)
 
 
 @skip_if_no_credentials
 @pytest.mark.asyncio
 async def test_e2e_public_and_read_endpoints():
-    """Tüm okuma ve sorgulama endpoint'lerinin parametre alternatifleriyle çalıştığını doğrular."""
+    """Every read endpoint still parses the live API response (detects API drift)."""
     async with FintablesClient() as client:
-        # Şirket & Sembol
         company = await get_company(client, "ASELS")
-        assert company is not None and company.code == "ASELS"
+        assert company.code == "ASELS"
 
         summary = await get_symbol_summary(client, "ASELS")
-        assert summary is not None
+        assert summary.data.multipliers is not None
 
-        # Analist Değerlendirmeleri (Model Portföy parametresi ile)
-        ratings = await get_analyst_ratings(client, "ASELS")
-        assert ratings is not None
+        # Analyst ratings are a Pro/Evo feature; a plain account gets a clean EntitlementError.
+        try:
+            await get_analyst_ratings(client, "ASELS")
+        except EntitlementError:
+            pass
 
-        # Arama
-        search_res = await search(client, "Aselsan")
-        assert search_res is not None
+        assert (await search(client, "Aselsan")).results
 
-        # Bilanço / Finansal Tablolar
-        sheets_default = await get_sheets(client, "ASELS")
-        assert sheets_default is not None
+        sheets = await get_sheets(client, "ASELS")
+        assert sheets.balance.rows
 
-        # Fonlar
-        fund = await get_fund(client, "TLY")
-        assert fund is not None
+        assert (await get_fund(client, "TLY")).code == "TLY"
+        assert await get_fund_info(client, "TLY") is not None
 
-        fund_info = await get_fund_info(client, "TLY")
-        assert fund_info is not None
+        assert await get_feed(client, ticker="ASELS", page_size=5) is not None
+        assert await get_topic_feed(client, page_size=5) is not None
 
-        # Akış (Ticker ve Topic filtreli)
-        feed_symbol = await get_feed(client, ticker="ASELS")
-        assert feed_symbol is not None
+        assert await get_agenda(client, "today") is not None
+        assert await get_agenda(client, "thisWeek") is not None
 
-        feed_topic = await get_topic_feed(client, page_size=10)
-        assert feed_topic is not None
-
-        # Ajanda / Takvim (today, thisWeek, nextWeek ve tip filtreli)
-        agenda_today = await get_agenda(client, "today")
-        assert agenda_today is not None
-
-        agenda_week = await get_agenda(client, "thisWeek")
-        assert agenda_week is not None
-
-        # Bültenler
-        newsletters = await list_newsletters(client, main_category="bist")
-        assert newsletters is not None
+        newsletters = await list_newsletters(client, main_category="bist", page_size=5)
         if newsletters.results:
-            single_newsletter = await get_newsletter(client, newsletters.results[0].slug)
-            assert single_newsletter is not None
+            assert await get_newsletter(client, newsletters.results[0].slug) is not None
 
-        # Postlar / İçerikler
         posts = await list_posts(client, main_category="bist")
-        assert posts is not None
         if posts.results:
-            single_post = await get_post(client, posts.results[0].slug)
-            assert single_post is not None
+            assert await get_post(client, posts.results[0].slug) is not None
 
-        # Videolar
         videos = await list_videos(client, main_category="bist")
-        assert videos is not None
         if videos.results:
-            single_video = await get_video(client, videos.results[0].slug)
-            assert single_video is not None
+            assert await get_video(client, videos.results[0].slug) is not None
 
-        # Bildirimler & Okundu İşaretleme
-        notifications = await list_notifications(client, page_size=10)
-        assert notifications is not None
-
-        unread = await get_unread_status(client)
-        assert unread is not None
-
-        mark_res = await mark_notifications_as_read(client)
-        assert mark_res is not None
+        assert await list_notifications(client, page_size=5) is not None
+        assert await get_unread_status(client) is not None
+        assert await list_memos(client) is not None
+        assert await list_portfolios(client) is not None
 
 
 @skip_if_no_credentials
 @pytest.mark.asyncio
 async def test_e2e_watchlist_lifecycle():
-    """Favorilere ekleme ve çıkarma yaşam döngüsünü test eder."""
-    async with FintablesClient() as client:
-        add_res = await add_favorite(client, "ASELS")
-        assert add_res is not None
+    """Add + remove a favorite.
 
-        rem_res = await remove_favorite(client, "ASELS")
-        assert rem_res is not None
+    There is no "list favorites" endpoint, so the ticker can't be restored if it was already a
+    favorite. Use a ticker you don't follow (FINTABLES_E2E_TICKER, default AVTUR).
+    """
+    ticker = os.getenv("FINTABLES_E2E_TICKER", "AVTUR")
+    async with FintablesClient() as client:
+        added = await add_favorite(client, ticker)
+        assert ticker in added.watchlist.items
+        removed = await remove_favorite(client, ticker)
+        assert ticker not in removed.watchlist.items
 
 
 @skip_if_no_credentials
 @pytest.mark.asyncio
 async def test_e2e_memo_lifecycle():
-    """Not oluşturma, güncelleme ve silme yaşam döngüsünü test eder."""
+    """Create, update and delete a throw-away memo."""
     async with FintablesClient() as client:
-        memos = await list_memos(client)
-        assert memos is not None
-
-        new_memo = await create_memo(client, "ASELS", "Pytest E2E Test Notu")
-        assert new_memo is not None
-        assert hasattr(new_memo, "id")
-
-        updated_memo = await update_memo(
-            client, new_memo.id, "ASELS", "Pytest E2E Test Notu Güncellendi"
-        )
-        assert updated_memo is not None
-
-        await delete_memo(client, new_memo.id)
+        memo = await create_memo(client, "ASELS", "Pytest E2E Test Notu")
+        try:
+            updated = await update_memo(client, memo.id, "ASELS", "Pytest E2E Test Notu Güncellendi")
+            assert updated.content.endswith("Güncellendi")
+        finally:
+            await delete_memo(client, memo.id)
 
 
 @skip_if_no_credentials
 @pytest.mark.asyncio
 async def test_e2e_portfolio_lifecycle():
-    """Portföy yönetimi yaşam döngüsünü test eder."""
+    """Works only on a portfolio it creates itself; never touches the user's existing portfolios."""
     async with FintablesClient() as client:
-        portfolios = await list_portfolios(client)
-        assert portfolios is not None
-
-        target_portfolio_id = None
-        should_delete = False
-
         try:
             created = await create_portfolio(client, "Pytest E2E Portföy")
-            if created and hasattr(created, "id"):
-                target_portfolio_id = str(created.id)
-                should_delete = True
-        except Exception:
-            # Ücretsiz üyelik limiti varsa ilk mevcut portföyü kullan
-            if portfolios.results:
-                target_portfolio_id = str(portfolios.results[0].id)
+        except APIError as e:
+            pytest.skip(f"Cannot create a portfolio on this account (plan limit?): {e}")
 
-        assert target_portfolio_id is not None
+        try:
+            renamed = await update_portfolio(client, created.id, "Pytest E2E Portföy 2")
+            assert renamed.title == "Pytest E2E Portföy 2"
+            assert (await resolve_portfolio(client, "pytest e2e portföy 2")).id == created.id
 
-        # Güncelleme
-        updated = await update_portfolio(
-            client, target_portfolio_id, "Pytest Portföy Güncel İsim"
-        )
-        assert updated is not None
-
-        # İşlem ekleme
-        tx = await add_transaction(
-            client=client,
-            portfolio_id=target_portfolio_id,
-            code="ASELS",
-            side="BUY",
-            amount=100.0,
-            price=65.5,
-            date="2026-09-28",
-        )
-        assert tx is not None
-
-        # Pozisyonlar
-        positions = await get_positions(client, target_portfolio_id)
-        assert positions is not None
-
-        # Temizlik
-        if should_delete:
-            await delete_portfolio(client, target_portfolio_id)
+            tx = await add_transaction(
+                client=client,
+                portfolio_id=created.id,
+                code="ASELS",
+                side="BUY",
+                amount=100.0,
+                price=65.5,
+                date="2026-09-28",
+            )
+            assert tx.code == "ASELS"
+            assert await get_positions(client, created.id) is not None
+        finally:
+            await delete_portfolio(client, created.id)

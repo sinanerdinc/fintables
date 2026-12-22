@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fintables.models.symbol import Period
 
 
@@ -23,6 +23,6 @@ class Sheet(BaseModel):
 
 
 class Sheets(BaseModel):
-    balance: Sheet
-    income: Sheet
-    cashflow: Sheet
+    balance: Sheet = Field(default_factory=Sheet)
+    income: Sheet = Field(default_factory=Sheet)
+    cashflow: Sheet = Field(default_factory=Sheet)

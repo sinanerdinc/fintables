@@ -13,11 +13,12 @@
 
 
 ## Özellikler
-- **Public Endpointler**: Şirket detayları (`company`), sembol özetleri (`symbol summary`), analist değerlendirmeleri (`analyst`), çoklu arama (`search`).
-- **Authenticated Endpointler**: Finansal tablolar (`symbol sheets`), haber akışı (`feed`), favoriler (`watchlist`), notlar (`memo`).
-- **Zengin Terminal Görünümü**: `rich` destekli tablolar, renkli kartlar, rozetler ve ikonlar.
-- **JSON Çıktı Desteği**: Otomasyonlar ve scriptler için `--output json`.
-- **Async-First Mimari**: `httpx` ve `pydantic v2` tabanlı.
+- **Giriş gerektirmeyenler**: Şirket detayları (`company`), sembol özeti (`symbol summary`), arama (`search`), fonlar (`fund`), videolar (`video`).
+- **Giriş gerektirenler**: Finansal tablolar (`symbol sheets`), haber akışı (`feed`), ajanda, bültenler, yazılar, favoriler, notlar, sanal portföy, bildirimler.
+- **Üyelik gerektirenler**: Analist değerlendirmeleri (`analyst`) Fintables **Pro/Evo** üyeliği ister; aksi halde açık bir hata mesajı döner.
+- **MCP sunucusu**: Claude, Cursor vb. için varsayılan olarak salt-okunur, LLM'e göre sadeleştirilmiş çıktılar.
+- **Zengin terminal görünümü** (`rich`) ve otomasyon için dilden bağımsız `--output json`.
+- **Dayanıklı istemci**: Oturum (token) saklama, otomatik yeniden deneme, kısa süreli önbellek.
 
 ## Kurulum
 ```bash
@@ -26,24 +27,46 @@ pip install fintables
 
 ## Yapılandırma
 
-Kimlik bilgilerinizi `.env` dosyasıyla veya ortam değişkenleriyle (Environment Variables) tanımlayabilirsiniz:
-
-### 1. `.env` Dosyası ile
-`.env.example` dosyasını `.env` olarak kopyalayın ve fintables e-posta ve şifrenizi girin:
-
-### 2. Ortam Değişkenleri ile
-**macOS / Linux (zsh / bash):**
+### 1. Önerilen: `fintables auth login`
 ```bash
-export FINTABLES_USERNAME='kullanici@ornek.com'
+fintables auth login      # e-posta ve şifreyi sorar
+fintables auth status     # saklanan oturum + API'ye gönderilen mobil istemci kimliği
+fintables auth logout     # saklanan oturumu siler
+```
+Şifreniz **kaydedilmez**; yalnızca access/refresh token'ları `~/.config/fintables/session.json`
+dosyasına (izin `0600`) yazılır. Sonraki komutlar ve MCP sunucusu her çağrıda yeniden giriş yapmak
+yerine bu oturumu kullanır, süresi dolunca token otomatik yenilenir.
+
+### 2. Ortam değişkenleri / `.env`
+Otomasyon veya CI için kimlik bilgilerini ortam değişkeni olarak verebilirsiniz
+(`FINTABLES_USERNAME` eski ad olarak hâlâ desteklenir):
+
+```bash
+export FINTABLES_EMAIL='kullanici@ornek.com'
 export FINTABLES_PASSWORD='parola#123'
 ```
 
-
-**Windows (PowerShell):**
 ```powershell
-$env:FINTABLES_USERNAME = 'kullanici@ornek.com'
+$env:FINTABLES_EMAIL = 'kullanici@ornek.com'
 $env:FINTABLES_PASSWORD = 'parola#123'
 ```
+
+`.env` dosyası şu sırayla okunur (sonraki öncekini ezer): `~/.config/fintables/.env`, çalışılan dizindeki `.env`.
+Tüm ayarlar için [.env.example](.env.example) dosyasına bakın.
+
+### Mobil istemci sürümü (force update)
+API'ye giden isteklerde `User-Agent: fintables-mobile/<build> (<version>)` gönderilir. Bu değerler tek bir
+yerden, paketle birlikte gelen [src/fintables/mobile_client.json](src/fintables/mobile_client.json) dosyasından okunur:
+
+```json
+{ "build_number": "337", "build_version": "2.29.7", "impersonate": "chrome131_android" }
+```
+
+Fintables uygulama güncellemesini zorunlu kılarsa:
+- **Yeni sürüm yayınlamak için:** GitHub → Actions → **"Bump mobile client & release"** → build ve version'ı girin.
+  Workflow JSON'u günceller, testleri koşar, `main`'e commit atar, bir sonraki patch tag'ini (ör. `v0.1.6`) oluşturur,
+  GitHub release açar ve PyPI'a yayınlar. Yerelde aynı işi `python scripts/bump_mobile_client.py --build 338 --version 2.30.0` yapar.
+- **Yeni sürümü beklemeden geçici çözüm:** `FINTABLES_MOBILE_BUILD` / `FINTABLES_MOBILE_VERSION` ortam değişkenleri JSON'u ezer.
 
 ## Model Context Protocol (MCP) Yapay Zeka Entegrasyonu
 
@@ -54,44 +77,39 @@ $env:FINTABLES_PASSWORD = 'parola#123'
 # Standart STDIO modunda çalıştırma (Claude Desktop / IDE'ler için)
 fintables mcp
 
-# veya SSE modunda
+# veya HTTP / SSE modunda
+fintables mcp --transport http
 fintables mcp --transport sse
 ```
 
 ### Claude Desktop / Cursor Konfigürasyonu (`claude_desktop_config.json`):
-```json
-{
-  "mcpServers": {
-    "fintables": {
-      "command": "fintables",
-      "args": ["mcp"],
-      "env": {
-        "FINTABLES_EMAIL": "user@example.com",
-        "FINTABLES_PASSWORD": "secretpassword"
-      }
-    }
-  }
-}
-```
-
-Eğer python ile sanal bir geliştirme ortamında çalışıyorsanız (.venv) o zaman
+[uv](https://docs.astral.sh/uv/) kuruluysa paketi ayrıca kurmanıza ya da sanal ortam yolu vermenize gerek yoktur:
 
 ```json
 {
   "mcpServers": {
     "fintables": {
-      "command": "/Users/sinan/projects/invest/.venv/bin/fintables",
-      "args": ["mcp"],
-      "env": {
-        "FINTABLES_EMAIL": "user@example.com",
-        "FINTABLES_PASSWORD": "secretpassword"
-      }
+      "command": "uvx",
+      "args": ["fintables", "mcp"]
     }
   }
 }
 ```
 
-gibi **"command"** alanına sanal geliştirme ortamının dosya yolunu vermelisiniz.
+Önce terminalde bir kez `fintables auth login` (veya `uvx fintables auth login`) çalıştırmanız yeterlidir.
+Alternatif olarak `"env": {"FINTABLES_EMAIL": "...", "FINTABLES_PASSWORD": "..."}` verebilirsiniz.
+`pip` ile kurduysanız `"command": "fintables"` kullanın (sanal ortamdaysanız tam yolu verin, ör. `.venv/bin/fintables`).
+
+### Salt-okunur varsayılan
+MCP sunucusu varsayılan olarak **yalnızca okuma** araçlarını açar. Not ekleme/silme, portföy oluşturma/silme,
+alım-satım kaydı, favori ve bildirim işlemleri için açıkça izin verin:
+
+```json
+"args": ["fintables", "mcp", "--allow-write"]
+```
+
+Yazma araçları MCP `readOnlyHint` / `destructiveHint` işaretleri taşır; böylece istemciler silme gibi işlemlerden
+önce onay isteyebilir. Portföy araçları UUID yerine portföy adını da kabul eder.
 
 Artık Claude veya AI Ajanınıza şöyle sorular sorabilirsiniz;
 - FROTO (Ford Otosan) için Fintables'taki son KAP açıklamalarını, haber akışını ve yayınlanmış araştırma raporlarını getir. Şirketle ilgili son dönemdeki en kritik gelişme nedir?
@@ -106,7 +124,7 @@ fintables company ASELS
 # Sembol özeti
 fintables symbol ASELS summary
 
-# Analist tahminleri
+# Analist tahminleri (Pro/Evo üyelik gerekir)
 fintables analyst ASELS
 fintables analyst ASELS --model-portfolio
 
@@ -174,7 +192,7 @@ fintables portfolio create "Benim Portföyüm"                           # yeni 
 fintables portfolio show "Benim Portföyüm"                             # pozisyonları göster
 fintables portfolio buy  "Benim Portföyüm" SASA 250000 2.76 --date 2026-09-22   # alış ekle
 fintables portfolio sell "Benim Portföyüm" SASA 100000 3.10 --date 2026-09-22   # satış ekle
-fintables portfolio delete "Benim Portföyüm"                           # portföyü sil (onay yok)
+fintables portfolio delete "Benim Portföyüm"                           # portföyü sil (onay ister, -y ile atlanır)
 fintables portfolio rename "Benim Portföyüm" "Yeni İsim"               # portföy adını değiştir
 
 # UUID ile de kullanılabilir (isimsiz veya belirsiz durumlarda)
@@ -192,6 +210,7 @@ fintables --lang tr [KOMUT]                   # Türkçe CLI ve çıktılar (var
 fintables --lang en [COMMAND]                 # İngilizce CLI ve çıktılar
 # Veya ortam değişkeni:
 export FINTABLES_LANG=tr  # ya da en
+# Not: --output json her zaman API'nin ham verisidir, dil seçiminden etkilenmez.
 ```
 
 
@@ -246,12 +265,28 @@ async def main():
         summary = await get_symbol_summary(client, "ASELS")
         print(f"Sektör Sayısı: {len(summary.data.sectors)}")
 
-        # Favori ekleme (Authenticated - .env bilgilerini kullanır)
+        # Favori ekleme (giriş gerekir: `fintables auth login` oturumu veya FINTABLES_EMAIL/PASSWORD)
         # res = await add_favorite(client, "ASELS")
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
+
+Hatalar `fintables.exceptions` altındadır: `AuthError`, `EntitlementError` (üyelik kapsamı dışında, HTTP 403),
+`NotFoundError`, `RateLimitError`, `NetworkError`, `BlockedError` (Cloudflare), `ClientOutdatedError` (force update).
+
+## Geliştirme
+
+```bash
+uv sync --all-extras
+uv run pytest              # birim testleri (canlı API'ye gitmez)
+uv run pytest -m e2e       # canlı testler: FINTABLES_EMAIL/PASSWORD gerekir
+```
+
+- **CI** (`.github/workflows/ci.yml`): her push/PR'da Python 3.11–3.13 birim testleri.
+- **API değişiklik kontrolü** (`e2e.yml`): her gün canlı okuma testleri; API alan değiştirirse ya da force update
+  gelirse haberiniz olur. Repo secret'ları: `FINTABLES_EMAIL`, `FINTABLES_PASSWORD`.
+- **Yayın** (`publish.yml`): GitHub release yayınlanınca PyPI'a gönderir (`PYPI_API_TOKEN` secret'ı).
 
 ## Yasal Uyarı (Disclaimer)
 

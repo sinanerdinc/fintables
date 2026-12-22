@@ -8,5 +8,6 @@ async def get_sheets(client: FintablesClient, ticker: str) -> Sheets:
     response = await client.get(
         f"/mobile/symbols/{ticker_clean}/sheets/",
         requires_auth=True,
+        cache_ttl=3600,
     )
     return Sheets.model_validate(response.json())

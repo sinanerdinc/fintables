@@ -22,6 +22,7 @@ async def get_feed(
         "/topic-feed/",
         params=params,
         requires_auth=True,
+        cache_ttl=60,
     )
     return FeedPage.model_validate(response.json())
 
@@ -43,5 +44,6 @@ async def get_topic_feed(
         "/topic-feed/",
         params=params,
         requires_auth=True,
+        cache_ttl=60,
     )
     return FeedPage.model_validate(response.json())

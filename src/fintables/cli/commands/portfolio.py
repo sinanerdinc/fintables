@@ -1,179 +1,118 @@
-import asyncio
-import re
 import typer
-from rich.console import Console
-from rich.table import Table
 from rich.box import ROUNDED
+from rich.table import Table
 
-from fintables.api.client import FintablesClient
 from fintables.api.endpoints.portfolio import (
     add_transaction,
     create_portfolio,
     delete_portfolio,
     get_positions,
     list_portfolios,
+    resolve_portfolio,
     update_portfolio,
 )
-from fintables.exceptions import FintablesError
+from fintables.cli.runtime import OutputFormat, console, emit, output_option, run
 from fintables.i18n import t
-from fintables.output.formatter import print_json
 
-console = Console()
 portfolio_app = typer.Typer(help=t("cli.cmd.portfolio"))
 
-_UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-    re.IGNORECASE,
-)
-
-
-# ── name -> id resolver ───────────────────────────────────────────────────────
-
-async def _resolve(client: FintablesClient, name_or_id: str) -> tuple[str, str]:
-    """Returns (id, title).
-
-    UUID ise direkt kullanılır; değilse portföy listesi çekilip isim eşleşmesi
-    yapılır (büyük/küçük harf duyarsız). Eşleşme yoksa veya belirsizse Exit.
-    """
-    if _UUID_RE.match(name_or_id):
-        page = await list_portfolios(client)
-        for p in page.results:
-            if p.id == name_or_id:
-                return p.id, p.title
-        return name_or_id, name_or_id
-
-    page = await list_portfolios(client)
-    matches = [p for p in page.results if p.title.lower() == name_or_id.lower()]
-
-    if not matches:
-        names = ", ".join(f'"{p.title}"' for p in page.results) or "(no portfolios)"
-        console.print(
-            f"{t('error.prefix')} {t('cli.portfolio.not_found', identifier=name_or_id)}\n"
-            f"{t('cli.portfolio.available_portfolios', names=names)}"
-        )
-        raise typer.Exit(code=1)
-
-    if len(matches) > 1:
-        ids = ", ".join(p.id for p in matches)
-        console.print(
-            f"{t('error.prefix')} {t('cli.portfolio.multiple_found', identifier=name_or_id)}\n"
-            f"{t('cli.portfolio.use_uuid', ids=ids)}"
-        )
-        raise typer.Exit(code=1)
-
-    return matches[0].id, matches[0].title
-
-
-# ── list ──────────────────────────────────────────────────────────────────────
 
 @portfolio_app.command("list", help=t("cli.portfolio.list_help"))
-def portfolio_list(
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
-) -> None:
+def portfolio_list(output: OutputFormat = output_option()) -> None:
     """Lists virtual portfolios."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                page = await list_portfolios(client)
-                if output.lower() == "json":
-                    print_json(page)
-                else:
-                    _print_portfolio_list(page)
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
 
+    async def action(client) -> None:
+        page = await list_portfolios(client)
+        emit(output, page, lambda: _print_portfolio_list(page))
 
-# ── create ────────────────────────────────────────────────────────────────────
+    run(action)
+
 
 @portfolio_app.command("create", help=t("cli.portfolio.create_help"))
 def portfolio_create(
     title: str = typer.Argument(..., help=t("cli.portfolio.create_title_help")),
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
+    output: OutputFormat = output_option(),
 ) -> None:
     """Creates a new virtual portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                portfolio = await create_portfolio(client, title)
-                if output.lower() == "json":
-                    print_json(portfolio)
-                else:
-                    console.print(t("cli.portfolio.created", title=portfolio.title, id=portfolio.id))
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
 
+    async def action(client) -> None:
+        portfolio = await create_portfolio(client, title)
+        emit(output, portfolio, lambda: console.print(t("cli.portfolio.created", title=portfolio.title, id=portfolio.id)))
 
-# ── delete ────────────────────────────────────────────────────────────────────
+    run(action)
+
 
 @portfolio_app.command("delete", help=t("cli.portfolio.delete_help"))
 def portfolio_delete(
     portfolio: str = typer.Argument(..., help=t("cli.portfolio.name_or_uuid_help")),
+    yes: bool = typer.Option(False, "--yes", "-y", help=t("cli.common.yes_help")),
 ) -> None:
     """Deletes a virtual portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                pid, title = await _resolve(client, portfolio)
-                await delete_portfolio(client, pid)
-                console.print(t("cli.portfolio.deleted", identifier=f"{title} ({pid})"))
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
 
+    async def action(client) -> None:
+        target = await resolve_portfolio(client, portfolio)
+        label = f"{target.title} ({target.id})"
+        if not yes and not typer.confirm(t("cli.portfolio.delete_confirm", identifier=label), default=False):
+            raise typer.Abort()
+        await delete_portfolio(client, target.id)
+        console.print(t("cli.portfolio.deleted", identifier=label))
 
-# ── rename ────────────────────────────────────────────────────────────────────
+    run(action)
+
 
 @portfolio_app.command("rename", help=t("cli.portfolio.rename_help"))
 def portfolio_rename(
     portfolio: str = typer.Argument(..., help=t("cli.portfolio.name_or_uuid_help")),
     new_title: str = typer.Argument(..., help=t("cli.portfolio.rename_title_help")),
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
+    output: OutputFormat = output_option(),
 ) -> None:
     """Renames a portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                pid, old_title = await _resolve(client, portfolio)
-                updated = await update_portfolio(client, pid, new_title)
-                if output.lower() == "json":
-                    print_json(updated)
-                else:
-                    console.print(t("cli.portfolio.renamed", old_title=old_title, new_title=updated.title) + f" [dim]({pid})[/dim]")
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
 
+    async def action(client) -> None:
+        target = await resolve_portfolio(client, portfolio)
+        updated = await update_portfolio(client, target.id, new_title)
+        emit(
+            output,
+            updated,
+            lambda: console.print(
+                t("cli.portfolio.renamed", old_title=target.title, new_title=updated.title) + f" [dim]({target.id})[/dim]"
+            ),
+        )
 
-# ── show ──────────────────────────────────────────────────────────────────────
+    run(action)
+
 
 @portfolio_app.command("show", help=t("cli.portfolio.show_help"))
 def portfolio_show(
     portfolio: str = typer.Argument(..., help=t("cli.portfolio.name_or_uuid_help")),
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
+    output: OutputFormat = output_option(),
 ) -> None:
     """Shows positions in a portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                pid, title = await _resolve(client, portfolio)
-                page = await get_positions(client, pid)
-                if output.lower() == "json":
-                    print_json(page)
-                else:
-                    _print_positions(page, title)
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
+
+    async def action(client) -> None:
+        target = await resolve_portfolio(client, portfolio)
+        page = await get_positions(client, target.id)
+        emit(output, page, lambda: _print_positions(page, target.title))
+
+    run(action)
 
 
-# ── buy ───────────────────────────────────────────────────────────────────────
+def _trade(side: str, portfolio: str, ticker: str, amount: float, price: float, date: str, output: OutputFormat) -> None:
+    async def action(client) -> None:
+        target = await resolve_portfolio(client, portfolio)
+        tx = await add_transaction(client, target.id, ticker, side, amount, price, date)
+        key = "cli.portfolio.buy_success" if side == "BUY" else "cli.portfolio.sell_success"
+        emit(
+            output,
+            tx,
+            lambda: console.print(
+                t(key, portfolio=target.title, ticker=ticker.upper(), amount=f"{amount:,.0f}", price=price)
+                + f" [dim]({date})[/dim]"
+            ),
+        )
+
+    run(action)
+
 
 @portfolio_app.command("buy", help=t("cli.portfolio.buy_help"))
 def portfolio_buy(
@@ -182,25 +121,11 @@ def portfolio_buy(
     amount: float = typer.Argument(..., help=t("cli.portfolio.amount_help")),
     price: float = typer.Argument(..., help=t("cli.portfolio.price_help")),
     date: str = typer.Option(..., "--date", "-d", help=t("cli.portfolio.date_help")),
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
+    output: OutputFormat = output_option(),
 ) -> None:
     """Adds a buy transaction to a portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                pid, title = await _resolve(client, portfolio)
-                tx = await add_transaction(client, pid, ticker, "BUY", amount, price, date)
-                if output.lower() == "json":
-                    print_json(tx)
-                else:
-                    console.print(t("cli.portfolio.buy_success", portfolio=title, ticker=ticker.upper(), amount=f"{amount:,.0f}", price=price) + f" [dim]({date})[/dim]")
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
+    _trade("BUY", portfolio, ticker, amount, price, date, output)
 
-
-# ── sell ──────────────────────────────────────────────────────────────────────
 
 @portfolio_app.command("sell", help=t("cli.portfolio.sell_help"))
 def portfolio_sell(
@@ -209,22 +134,10 @@ def portfolio_sell(
     amount: float = typer.Argument(..., help=t("cli.portfolio.amount_help")),
     price: float = typer.Argument(..., help=t("cli.portfolio.sell_price_help")),
     date: str = typer.Option(..., "--date", "-d", help=t("cli.portfolio.date_help")),
-    output: str = typer.Option("table", "--output", "-o", help=t("cli.common.output_help")),
+    output: OutputFormat = output_option(),
 ) -> None:
     """Adds a sell transaction to a portfolio."""
-    async def _run() -> None:
-        async with FintablesClient() as client:
-            try:
-                pid, title = await _resolve(client, portfolio)
-                tx = await add_transaction(client, pid, ticker, "SELL", amount, price, date)
-                if output.lower() == "json":
-                    print_json(tx)
-                else:
-                    console.print(t("cli.portfolio.sell_success", portfolio=title, ticker=ticker.upper(), amount=f"{amount:,.0f}", price=price) + f" [dim]({date})[/dim]")
-            except FintablesError as e:
-                console.print(f"{t('error.prefix')} {e}")
-                raise typer.Exit(code=1)
-    asyncio.run(_run())
+    _trade("SELL", portfolio, ticker, amount, price, date, output)
 
 
 # ── internal printers ─────────────────────────────────────────────────────────

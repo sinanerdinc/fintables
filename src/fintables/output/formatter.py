@@ -85,42 +85,25 @@ def format_data_item(item: DataItem) -> str:
     return str(val)
 
 
-def _translate_json_data(obj: Any) -> Any:
-    """Recursively translates title, label, and name fields for JSON output."""
-    from fintables.i18n import t_term, get_language
-    if get_language() == "tr":
-        return obj
-
-    if isinstance(obj, dict):
-        new_obj = {}
-        for k, v in obj.items():
-            if isinstance(v, (dict, list)):
-                new_obj[k] = _translate_json_data(v)
-            elif isinstance(v, str) and k in ("title", "label", "name"):
-                new_obj[k] = t_term(v)
-            else:
-                new_obj[k] = v
-        return new_obj
-    elif isinstance(obj, list):
-        return [_translate_json_data(item) for item in obj]
-    return obj
+def _to_jsonable(data: Any) -> Any:
+    if isinstance(data, BaseModel):
+        return data.model_dump(by_alias=True, mode="json")
+    if isinstance(data, dict):
+        return {k: _to_jsonable(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [_to_jsonable(v) for v in data]
+    return data
 
 
 def print_json(data: Any) -> None:
-    """Prints Pydantic model or dict as colored JSON, applying translations if needed."""
-    import json
-    
-    if isinstance(data, BaseModel):
-        dumped = data.model_dump(by_alias=True, mode="json")
-    elif isinstance(data, list) and all(isinstance(x, BaseModel) for x in data):
-        dumped = [x.model_dump(by_alias=True, mode="json") for x in data]
-    elif isinstance(data, dict):
-        dumped = data
-    else:
-        dumped = data
+    """Prints models/dicts as JSON.
 
-    dumped = _translate_json_data(dumped)
-    console.print_json(json.dumps(dumped, default=str, ensure_ascii=False))
+    JSON output is the raw API data and deliberately does NOT depend on --lang,
+    so scripts get the same keys and values regardless of the user's locale.
+    """
+    import json
+
+    console.print_json(json.dumps(_to_jsonable(data), default=str, ensure_ascii=False))
 
 
 def print_company_table(company: Company) -> None:

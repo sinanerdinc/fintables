@@ -19,6 +19,7 @@ async def list_videos(
     response = await client.get(
         "/videos/",
         params=params,
+        cache_ttl=300,
     )
     return VideoPage.model_validate(response.json())
 
@@ -30,5 +31,6 @@ async def get_video(
     """Video detayını getirir."""
     response = await client.get(
         f"/videos/{slug}/",
+        cache_ttl=300,
     )
     return VideoItem.model_validate(response.json())

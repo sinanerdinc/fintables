@@ -1,5 +1,3 @@
-import logging
-
 from fintables.api.client import FintablesClient
 from fintables.models.search import (
     SearchDocument,
@@ -7,8 +5,6 @@ from fintables.models.search import (
     SearchHit,
     SearchResponse,
 )
-
-_logger = logging.getLogger("fintables.search")
 
 SEARCH_PAYLOAD = {
     "searches": [
@@ -50,57 +46,44 @@ SEARCH_PAYLOAD = {
 
 
 async def search(client: FintablesClient, query: str) -> SearchResponse:
-    """Performs search. Uses Typesense gate if key configured, otherwise public mobile search."""
+    """Searches symbols.
+
+    Uses the Typesense gate when FINTABLES_TYPESENSE_API_KEY is configured, otherwise the
+    public mobile search endpoint. Errors are raised, never silently swallowed.
+    """
     if client.settings.typesense_api_key:
-        try:
-            response = await client.post(
-                "/search/multi_search",
-                params={"q": query},
-                json=SEARCH_PAYLOAD,
-                is_gate=True,
-            )
-            return SearchResponse.model_validate(response.json())
-        except Exception as e:
-            _logger.debug("Gate search failed, falling back to mobile: %s", type(e).__name__)
+        response = await client.post(
+            "/search/multi_search",
+            params={"q": query},
+            json=SEARCH_PAYLOAD,
+            is_gate=True,
+        )
+        return SearchResponse.model_validate(response.json())
 
-    # Public mobile search fallback (api.fintables.com)
-    try:
-        response = await client.get("/mobile/search/", params={"q": query})
-        data = response.json()
-        groups = []
-        for item in data.get("results", []):
-            cat_title = item.get("title", "Sonuçlar")
-            symbols = item.get("symbols", [])
-            hits = [
-                SearchHit(
-                    document=SearchDocument(
-                        code=s.get("code", ""),
-                        id=s.get("code", ""),
-                        title=s.get("title", ""),
-                        type=s.get("type", "equity"),
-                        flags=s.get("flags") or [],
-                    ),
-                    text_match=100,
-                )
-                for s in symbols
-            ]
-            groups.append(
-                SearchGroup(
-                    title=cat_title,
-                    found=len(symbols),
-                    hits=hits,
-                    out_of=len(symbols),
-                    page=1,
-                )
+    response = await client.get("/mobile/search/", params={"q": query}, cache_ttl=300)
+    groups = []
+    for item in response.json().get("results", []):
+        symbols = item.get("symbols", [])
+        hits = [
+            SearchHit(
+                document=SearchDocument(
+                    code=s.get("code", ""),
+                    id=s.get("code", ""),
+                    title=s.get("title", ""),
+                    type=s.get("type", "equity"),
+                    flags=s.get("flags") or [],
+                ),
+                text_match=100,
             )
-        return SearchResponse(results=groups)
-    except Exception as e:
-        _logger.debug("Mobile search failed, falling back to gate: %s", type(e).__name__)
-
-    response = await client.post(
-        "/search/multi_search",
-        params={"q": query},
-        json=SEARCH_PAYLOAD,
-        is_gate=True,
-    )
-    return SearchResponse.model_validate(response.json())
+            for s in symbols
+        ]
+        groups.append(
+            SearchGroup(
+                title=item.get("title", "Sonuçlar"),
+                found=len(symbols),
+                hits=hits,
+                out_of=len(symbols),
+                page=1,
+            )
+        )
+    return SearchResponse(results=groups)

@@ -19,14 +19,27 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Common / Errors
         "error.prefix": "[bold red]Error:[/bold red]",
         "error.unknown_subcommand": "Unknown subcommand: '{subcommand}'. Supported: {supported}",
-        "error.auth_required": "Authentication is required for this operation. Please set FINTABLES_USERNAME or FINTABLES_EMAIL and FINTABLES_PASSWORD in your .env file.",
+        "error.auth_required": "Authentication is required for this operation. Run 'fintables auth login', or set FINTABLES_EMAIL and FINTABLES_PASSWORD (environment or .env).",
         "error.session_expired": "Session expired or authentication failed.",
         "error.not_found": "Requested resource not found (404): {url}",
         "error.api_error": "API error ({status}): {detail}",
         "error.login_request_failed": "An error occurred during login request: {error}",
-        "error.login_failed": "Login failed: {detail}. Please check your FINTABLES_USERNAME/FINTABLES_EMAIL and FINTABLES_PASSWORD settings.",
+        "error.login_failed": "Login failed: {detail}. Please check your FINTABLES_EMAIL and FINTABLES_PASSWORD settings.",
         "error.refresh_failed": "An error occurred during token refresh: {error}",
         "error.refresh_unsuccessful": "Token refresh failed. Please log in again.",
+        "error.network": "Could not reach Fintables ({error}). Check your internet connection and try again.",
+        "error.blocked": "The request was blocked before reaching the API (Cloudflare challenge). Try updating fintables or set FINTABLES_IMPERSONATE to another curl_cffi profile.",
+        "error.forbidden": "Your Fintables membership does not include this data: {detail}",
+        "error.client_outdated": "Fintables requires a newer mobile app version (current: {ua}). Update fintables, or set FINTABLES_MOBILE_BUILD / FINTABLES_MOBILE_VERSION. Detail: {detail}",
+        "error.rate_limited": "Too many requests to Fintables. Please wait a bit and try again.",
+        "error.portfolio_not_found": "Portfolio not found: '{identifier}'. Available portfolios: {names}",
+        "error.portfolio_ambiguous": "Multiple portfolios are named '{identifier}'. Use one of these UUIDs: {ids}",
+        "error.unsupported_transport": "Unsupported transport: '{transport}' (use stdio, sse or http)",
+        "cli.shell.banner": "Type commands directly (e.g. [yellow]company ASELS[/yellow], [yellow]symbol FROTO[/yellow]).\nType [bold red]exit[/bold red] or [bold red]quit[/bold red] to leave, [bold yellow]clear[/bold yellow] to clear the screen.",
+        "cli.shell.bye": "See you!",
+        "cli.shell.closed": "Session closed.",
+        "cli.mcp.transport_help": "Transport protocol: stdio, sse or http",
+        "cli.mcp.allow_write_help": "Also expose tools that modify your account (memos, portfolios, watchlist, notifications)",
         "common.yes": "Yes",
         "common.no": "No",
 
@@ -56,6 +69,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 
         # CLI Shared Options & Arguments
         "cli.common.output_help": "Output format: table or json",
+        "cli.common.yes_help": "Do not ask for confirmation",
+        "cli.portfolio.delete_confirm": "Delete portfolio {identifier}?",
         "cli.common.ticker_help": "Stock symbol (e.g. ASELS, FROTO)",
 
         # CLI: Symbol
@@ -100,13 +115,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cli.memo.id_help": "Memo ID",
 
         # CLI: Auth
-        "cli.auth.login_help": "Logs in with email and password to test connection.",
+        "cli.auth.login_help": "Logs in and stores the session tokens (your password is never saved).",
+        "cli.auth.logout_help": "Removes the stored session tokens.",
+        "cli.auth.status_help": "Shows the stored session and mobile client identity.",
+        "cli.auth.logged_out": "Stored session removed.",
+        "cli.auth.status_logged_in": "Stored session for: [bold]{login}[/bold]",
+        "cli.auth.status_logged_out": "No stored session. Run 'fintables auth login'.",
+        "cli.auth.session_file": "Session file: [dim]{path}[/dim]",
+        "cli.auth.client_identity": "Mobile client: [dim]{ua}[/dim] (TLS profile: {impersonate})",
+        "cli.auth.email_prompt": "Fintables email",
+        "cli.auth.password_prompt": "Password",
         "cli.auth.email_help": "Fintables email address",
         "cli.auth.username_help": "Fintables username / email",
         "cli.auth.password_help": "Fintables password",
         "cli.auth.missing_credentials": "Email or password not provided. Please provide them as arguments or define FINTABLES_EMAIL / FINTABLES_USERNAME and FINTABLES_PASSWORD in your .env file.",
         "cli.auth.login_success": "✅ Login successful!",
-        "cli.auth.access_token": "Access Token: [dim]{token}...[/dim]",
 
         # CLI: Portfolio
         "cli.portfolio.list_help": "Lists virtual portfolios.",
@@ -730,14 +753,27 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Common / Errors
         "error.prefix": "[bold red]Hata:[/bold red]",
         "error.unknown_subcommand": "Bilinmeyen alt komut: '{subcommand}'. Desteklenenler: {supported}",
-        "error.auth_required": "Bu işlem için kimlik doğrulama gereklidir. Lütfen .env dosyasında FINTABLES_USERNAME veya FINTABLES_EMAIL ve FINTABLES_PASSWORD değerlerini ayarlayın.",
+        "error.auth_required": "Bu işlem için kimlik doğrulama gereklidir. 'fintables auth login' çalıştırın ya da FINTABLES_EMAIL ve FINTABLES_PASSWORD tanımlayın (ortam değişkeni veya .env).",
         "error.session_expired": "Oturum süresi doldu veya kimlik doğrulama başarısız oldu.",
         "error.not_found": "İstenen kaynak bulunamadı (404): {url}",
         "error.api_error": "API hatası ({status}): {detail}",
         "error.login_request_failed": "Giriş isteği sırasında hata oluştu: {error}",
-        "error.login_failed": "Giriş yapılamadı: {detail}. Lütfen FINTABLES_USERNAME/FINTABLES_EMAIL ve FINTABLES_PASSWORD ayarlarınızı kontrol edin.",
+        "error.login_failed": "Giriş yapılamadı: {detail}. Lütfen FINTABLES_EMAIL ve FINTABLES_PASSWORD ayarlarınızı kontrol edin.",
         "error.refresh_failed": "Token yenileme sırasında hata oluştu: {error}",
         "error.refresh_unsuccessful": "Token yenilenemedi. Lütfen tekrar giriş yapın.",
+        "error.network": "Fintables'a ulaşılamadı ({error}). İnternet bağlantınızı kontrol edip tekrar deneyin.",
+        "error.blocked": "İstek API'ye ulaşmadan engellendi (Cloudflare doğrulaması). fintables'ı güncelleyin ya da FINTABLES_IMPERSONATE ile başka bir curl_cffi profili deneyin.",
+        "error.forbidden": "Fintables üyeliğiniz bu veriyi kapsamıyor: {detail}",
+        "error.client_outdated": "Fintables daha yeni bir mobil uygulama sürümü istiyor (mevcut: {ua}). fintables'ı güncelleyin ya da FINTABLES_MOBILE_BUILD / FINTABLES_MOBILE_VERSION ayarlayın. Detay: {detail}",
+        "error.rate_limited": "Fintables'a çok fazla istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.",
+        "error.portfolio_not_found": "Portföy bulunamadı: '{identifier}'. Mevcut portföyler: {names}",
+        "error.portfolio_ambiguous": "'{identifier}' adında birden fazla portföy var. Şu UUID'lerden birini kullanın: {ids}",
+        "error.unsupported_transport": "Desteklenmeyen transport: '{transport}' (stdio, sse veya http kullanın)",
+        "cli.shell.banner": "Komutları doğrudan yazabilirsiniz (örn: [yellow]company ASELS[/yellow], [yellow]symbol FROTO[/yellow]).\nÇıkış için [bold red]exit[/bold red] veya [bold red]quit[/bold red], ekranı temizlemek için [bold yellow]clear[/bold yellow] yazın.",
+        "cli.shell.bye": "Görüşmek üzere!",
+        "cli.shell.closed": "Oturum kapatıldı.",
+        "cli.mcp.transport_help": "Transport protokolü: stdio, sse veya http",
+        "cli.mcp.allow_write_help": "Hesabınızı değiştiren araçları da aç (notlar, portföyler, favoriler, bildirimler)",
         "common.yes": "Evet",
         "common.no": "Hayır",
 
@@ -767,6 +803,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 
         # CLI Shared Options & Arguments
         "cli.common.output_help": "Çıktı formatı: table veya json",
+        "cli.common.yes_help": "Onay sorma",
+        "cli.portfolio.delete_confirm": "{identifier} portföyü silinsin mi?",
         "cli.common.ticker_help": "Hisse kodu (örn. ASELS, FROTO)",
 
         # CLI: Symbol
@@ -811,13 +849,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cli.memo.id_help": "Not ID",
 
         # CLI: Auth
-        "cli.auth.login_help": "Bağlantıyı test etmek için e-posta ve şifre ile giriş yapar.",
+        "cli.auth.login_help": "Giriş yapar ve oturum belirteçlerini saklar (şifreniz asla kaydedilmez).",
+        "cli.auth.logout_help": "Saklanan oturum belirteçlerini siler.",
+        "cli.auth.status_help": "Saklanan oturumu ve mobil istemci kimliğini gösterir.",
+        "cli.auth.logged_out": "Saklanan oturum silindi.",
+        "cli.auth.status_logged_in": "Saklanan oturum: [bold]{login}[/bold]",
+        "cli.auth.status_logged_out": "Saklanan oturum yok. 'fintables auth login' çalıştırın.",
+        "cli.auth.session_file": "Oturum dosyası: [dim]{path}[/dim]",
+        "cli.auth.client_identity": "Mobil istemci: [dim]{ua}[/dim] (TLS profili: {impersonate})",
+        "cli.auth.email_prompt": "Fintables e-posta",
+        "cli.auth.password_prompt": "Şifre",
         "cli.auth.email_help": "Fintables e-posta adresi",
         "cli.auth.username_help": "Fintables kullanıcı adı / e-posta",
         "cli.auth.password_help": "Fintables şifresi",
         "cli.auth.missing_credentials": "E-posta veya şifre girilmedi. Lütfen argüman olarak verin ya da .env dosyanızda FINTABLES_EMAIL / FINTABLES_USERNAME ve FINTABLES_PASSWORD tanımlayın.",
         "cli.auth.login_success": "✅ Giriş başarılı!",
-        "cli.auth.access_token": "Erişim Belirteci: [dim]{token}...[/dim]",
 
         # CLI: Portfolio
         "cli.portfolio.list_help": "Sanal portföyleri listeler.",

@@ -15,6 +15,7 @@ async def get_agenda(
         "/mobile/agenda/",
         params={"time": time},
         requires_auth=True,
+        cache_ttl=600,
     )
     data = response.json()
     if isinstance(data, list):

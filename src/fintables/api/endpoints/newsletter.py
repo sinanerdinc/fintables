@@ -20,6 +20,7 @@ async def list_newsletters(
         "/newsletters/",
         params=params,
         requires_auth=True,
+        cache_ttl=300,
     )
     return NewsletterPage.model_validate(response.json())
 
@@ -32,5 +33,6 @@ async def get_newsletter(
     response = await client.get(
         f"/newsletters/{slug}/",
         requires_auth=True,
+        cache_ttl=300,
     )
     return NewsletterDetail.model_validate(response.json())

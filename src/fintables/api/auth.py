@@ -1,85 +1,91 @@
 from typing import Any
+
+from fintables.config import settings
 from fintables.exceptions import AuthError
 from fintables.i18n import t
+
+
+def _headers(extra: dict[str, str] | None) -> dict[str, str]:
+    headers = {**settings.default_headers, "Content-Type": "application/json"}
+    if extra:
+        headers.update(extra)
+    return headers
+
+
+def _extract_tokens(resp: Any) -> tuple[str, str] | None:
+    if resp.status_code != 200:
+        return None
+    data = resp.json()
+    access = data.get("access") or data.get("access_token")
+    if not access:
+        return None
+    return access, data.get("refresh") or data.get("refresh_token") or ""
+
+
+def _detail(resp: Any) -> str:
+    try:
+        body = resp.json()
+        if isinstance(body, dict) and body.get("detail"):
+            return str(body["detail"])
+    except Exception:
+        pass
+    return (getattr(resp, "text", "") or "")[:200] or f"HTTP {resp.status_code}"
 
 
 async def login(
     client: Any,
     email: str,
     password: str,
-    base_url: str = "https://api.fintables.com",
+    base_url: str | None = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     """Logs in using email/password and returns (access_token, refresh_token)."""
-    req_headers = {
-        "User-Agent": "fintables-mobile/323 (2.28.2)",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if headers:
-        req_headers.update(headers)
-
-    payload = {"email": email, "password": password}
+    url = f"{base_url or settings.base_url}/auth/token/"
+    req_headers = _headers(headers)
     try:
-        resp = await client.post(
-            f"{base_url}/auth/token/",
-            json=payload,
-            headers=req_headers,
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            access = data.get("access") or data.get("access_token")
-            refresh = data.get("refresh") or data.get("refresh_token", "")
-            if access:
-                return access, refresh
-        elif resp.status_code == 400 and "username" in getattr(resp, "text", ""):
-            resp2 = await client.post(
-                f"{base_url}/auth/token/",
-                json={"username": email, "password": password},
-                headers=req_headers,
-            )
-            if resp2.status_code == 200:
-                data = resp2.json()
-                access = data.get("access") or data.get("access_token")
-                refresh = data.get("refresh") or data.get("refresh_token", "")
-                if access:
-                    return access, refresh
+        resp = await client.post(url, json={"email": email, "password": password}, headers=req_headers)
+        tokens = _extract_tokens(resp)
+        # Older accounts authenticate with "username" instead of "email".
+        if tokens is None and resp.status_code == 400 and "username" in (getattr(resp, "text", "") or ""):
+            resp = await client.post(url, json={"username": email, "password": password}, headers=req_headers)
+            tokens = _extract_tokens(resp)
     except Exception as e:
-        if isinstance(e, AuthError):
-            raise
         raise AuthError(t("error.login_request_failed", error=type(e).__name__)) from e
 
-    error_msg = resp.text if "resp" in locals() and hasattr(resp, "text") else "Unknown error"
-    raise AuthError(t("error.login_failed", detail=error_msg))
+    if tokens is None:
+        raise AuthError(t("error.login_failed", detail=_detail(resp)))
+    return tokens
 
 
 async def refresh_token(
     client: Any,
     refresh: str,
-    base_url: str = "https://api.fintables.com",
+    base_url: str | None = None,
     headers: dict[str, str] | None = None,
 ) -> str:
     """Refreshes access_token using refresh_token."""
-    req_headers = {
-        "User-Agent": "fintables-mobile/323 (2.28.2)",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if headers:
-        req_headers.update(headers)
+    access, _ = await refresh_tokens(client, refresh, base_url=base_url, headers=headers)
+    return access
 
+
+async def refresh_tokens(
+    client: Any,
+    refresh: str,
+    base_url: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[str, str]:
+    """Like refresh_token, but returns (access, refresh); refresh is rotated if the API sends a new one."""
     try:
         resp = await client.post(
-            f"{base_url}/auth/token/refresh/",
+            f"{base_url or settings.base_url}/auth/token/refresh/",
             json={"refresh": refresh},
-            headers=req_headers,
+            headers=_headers(headers),
         )
-        if resp.status_code == 200:
-            data = resp.json()
-            access = data.get("access") or data.get("access_token")
-            if access:
-                return access
     except Exception as e:
         raise AuthError(t("error.refresh_failed", error=type(e).__name__)) from e
 
-    raise AuthError(t("error.refresh_unsuccessful"))
+    tokens = _extract_tokens(resp)
+    if tokens is None:
+        raise AuthError(t("error.refresh_unsuccessful"))
+    access, new_refresh = tokens
+    return access, new_refresh or refresh

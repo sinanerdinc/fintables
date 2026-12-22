@@ -128,9 +128,46 @@ def test_cli_memo(mock_delete, mock_update, mock_create, mock_list):
     assert "Memo deleted" in res_del.stdout
 
 
-@patch("fintables.cli.commands.auth.login", new_callable=AsyncMock)
-def test_cli_auth(mock_login):
-    mock_login.return_value = ("access_token_1234567890", "refresh_token")
+@patch("fintables.api.client.FintablesClient.login", new_callable=AsyncMock)
+def test_cli_auth_login(mock_login):
     result = runner.invoke(app, ["auth", "login", "-u", "myuser", "-p", "mypass"])
-    assert result.exit_code == 0
+    assert result.exit_code == 0, result.stdout
     assert "Login successful" in result.stdout
+    mock_login.assert_awaited_once_with("myuser", "mypass")
+
+
+def test_cli_auth_status_shows_mobile_identity():
+    result = runner.invoke(app, ["auth", "status"])
+    assert result.exit_code == 0
+    assert "fintables-mobile/" in result.stdout
+
+
+def test_cli_rejects_unknown_output_format():
+    result = runner.invoke(app, ["company", "ASELS", "--output", "xml"])
+    assert result.exit_code != 0
+
+
+@patch("fintables.cli.commands.company.get_company", new_callable=AsyncMock)
+def test_cli_reports_fintables_errors_cleanly(mock_get_company):
+    from fintables.exceptions import EntitlementError
+
+    mock_get_company.side_effect = EntitlementError("Pro ve Evo üyelerine açıktır")
+    result = runner.invoke(app, ["company", "ASELS"])
+    assert result.exit_code == 1
+    assert "Pro ve Evo" in result.stdout
+
+
+@patch("fintables.cli.commands.fund.get_fund_info", new_callable=AsyncMock)
+@patch("fintables.cli.commands.fund.get_fund", new_callable=AsyncMock)
+def test_cli_fund_json_dumps_nested_models(mock_fund, mock_info):
+    import json
+
+    from fintables.models.fund import Fund, FundInfo
+
+    mock_fund.return_value = Fund(code="TLY", fund_type="YAT", title="Tera Portföy")
+    mock_info.return_value = FundInfo(risk=6)
+    result = runner.invoke(app, ["fund", "TLY", "-o", "json"])
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["fund"]["code"] == "TLY"
+    assert payload["info"]["risk"] == 6

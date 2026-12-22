@@ -19,7 +19,7 @@ async def get_analyst_ratings(
     else:
         params["in_model_portfolio"] = ""
 
-    response = await client.get("/analyst-ratings/", params=params)
+    response = await client.get("/analyst-ratings/", params=params, cache_ttl=900)
     data = response.json()
     if isinstance(data, list):
         return AnalystRatingList(results=data)

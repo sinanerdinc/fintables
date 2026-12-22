@@ -1,21 +1,22 @@
 import typer
-from rich.console import Console
 
-console = Console()
+from fintables.cli.runtime import fail
+from fintables.i18n import t
+
+_TRANSPORTS = ("stdio", "sse", "http")
 
 
 def mcp_command(
-    transport: str = typer.Option("stdio", "--transport", "-t", help="Transport protocol: stdio or sse"),
+    transport: str = typer.Option("stdio", "--transport", "-t", help=t("cli.mcp.transport_help")),
+    allow_write: bool = typer.Option(
+        False, "--allow-write", envvar="FINTABLES_MCP_ALLOW_WRITE", help=t("cli.mcp.allow_write_help")
+    ),
 ) -> None:
     """Starts the Model Context Protocol (MCP) server for AI assistants (Claude, Cursor, Antigravity)."""
-    from fintables.mcp.server import mcp
+    transport = transport.lower()
+    if transport not in _TRANSPORTS:
+        fail(t("error.unsupported_transport", transport=transport))
 
-    if transport.lower() == "stdio":
-        # Standard input/output transport for AI clients
-        mcp.run(transport="stdio", show_banner=False)
-    elif transport.lower() == "sse":
-        # Server-Sent Events transport
-        mcp.run(transport="sse", show_banner=False)
-    else:
-        console.print(f"[bold red]Hata:[/bold red] Desteklenmeyen transport protokolu: '{transport}'. (stdio veya sse olmalı)")
-        raise typer.Exit(code=1)
+    from fintables.mcp.server import build_server
+
+    build_server(allow_write=allow_write).run(transport=transport, show_banner=False)

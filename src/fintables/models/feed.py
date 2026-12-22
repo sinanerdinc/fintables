@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class FeedTopic(BaseModel):
@@ -137,7 +137,24 @@ FeedItem = Annotated[
 ]
 
 
+_KNOWN_FEED_TYPES = {"post", "news", "newsletter", "article"}
+
+
 class FeedPage(BaseModel):
     next: str | None = None
     previous: str | None = None
     results: list[FeedItem] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_unknown_types(cls, data: Any) -> Any:
+        """Skips feed item types this client doesn't know yet instead of failing the whole page."""
+        if isinstance(data, dict) and isinstance(data.get("results"), list):
+            data = {
+                **data,
+                "results": [
+                    r for r in data["results"]
+                    if not isinstance(r, dict) or r.get("type") in _KNOWN_FEED_TYPES
+                ],
+            }
+        return data

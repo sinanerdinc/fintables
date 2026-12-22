@@ -3,17 +3,26 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  # Called by bump-mobile-client.yml (a release created with GITHUB_TOKEN does not trigger the event above).
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v0.2.1"
+        required: true
+        type: string
+    secrets:
+      PYPI_API_TOKEN:
+        required: true
 
 jobs:
   pypi-publish:
     name: Build and publish to PyPI
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # Git taglerini tam çekmek için
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0  # setuptools-scm needs the tags
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -23,21 +32,18 @@ jobs:
         with:
           python-version-file: "pyproject.toml"
 
-      - name: Extract version from Tag
-        id: get_version
+      - name: Extract version from tag
         run: |
-          # GITHUB_REF_NAME "v0.1.1" -> "0.1.1"
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "PKG_VERSION=$VERSION" >> $GITHUB_ENV
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "PKG_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Publishing version: $VERSION"
 
+      # Unit tests only; live API tests run in e2e.yml so an API hiccup can't block a release.
       - name: Install dependencies & run tests
         run: |
           uv sync --all-extras
           uv run pytest
-        env:
-          FINTABLES_EMAIL: ${{ secrets.FINTABLES_EMAIL }}
-          FINTABLES_PASSWORD: ${{ secrets.FINTABLES_PASSWORD }}
 
       - name: Build package with dynamic version
         run: uv build

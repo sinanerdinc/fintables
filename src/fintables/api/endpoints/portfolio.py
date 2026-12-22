@@ -1,5 +1,14 @@
+import re
+
 from fintables.api.client import FintablesClient
+from fintables.exceptions import AmbiguousError, NotFoundError
+from fintables.i18n import t
 from fintables.models.portfolio import Portfolio, PortfolioPage, PositionPage, Transaction
+
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 
 
 async def list_portfolios(
@@ -45,8 +54,7 @@ async def update_portfolio(
     new_title: str,
 ) -> Portfolio:
     """Portföy adını günceller."""
-    response = await client.request(
-        "PATCH",
+    response = await client.patch(
         f"/portfolios/{portfolio_id}/",
         json={"id": portfolio_id, "title": new_title},
         requires_auth=True,
@@ -93,3 +101,25 @@ async def add_transaction(
         requires_auth=True,
     )
     return Transaction.model_validate(response.json())
+
+
+async def resolve_portfolio(client: FintablesClient, name_or_id: str) -> Portfolio:
+    """Finds a portfolio by UUID or (case-insensitive) title.
+
+    Raises NotFoundError if nothing matches and AmbiguousError if several portfolios share the title.
+    """
+    page = await list_portfolios(client)
+    if _UUID_RE.match(name_or_id):
+        for p in page.results:
+            if p.id.lower() == name_or_id.lower():
+                return p
+        return Portfolio(id=name_or_id, title=name_or_id)
+
+    wanted = name_or_id.strip().casefold()
+    matches = [p for p in page.results if p.title.strip().casefold() == wanted]
+    if not matches:
+        names = ", ".join(f'"{p.title}"' for p in page.results) or "-"
+        raise NotFoundError(t("error.portfolio_not_found", identifier=name_or_id, names=names))
+    if len(matches) > 1:
+        raise AmbiguousError(t("error.portfolio_ambiguous", identifier=name_or_id, ids=", ".join(p.id for p in matches)))
+    return matches[0]
