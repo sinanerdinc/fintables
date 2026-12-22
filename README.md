@@ -286,7 +286,7 @@ uv run pytest -m e2e       # canlı testler: FINTABLES_EMAIL/PASSWORD gerekir
 - **CI** (`.github/workflows/ci.yml`): her push/PR'da Python 3.11–3.13 birim testleri.
 - **API değişiklik kontrolü** (`e2e.yml`): her gün canlı okuma testleri; API alan değiştirirse ya da force update
   gelirse haberiniz olur. Repo secret'ları: `FINTABLES_EMAIL`, `FINTABLES_PASSWORD`.
-- **Yayın** (`publish.yml`): GitHub release yayınlanınca PyPI'a gönderir (`PYPI_API_TOKEN` secret'ı).
+- **Yayın** (`publish.yml`): GitHub release yayınlanınca PyPI'a gönderir (PyPI Trusted Publishing, token gerekmez).
 
 ## Yasal Uyarı (Disclaimer)
 
