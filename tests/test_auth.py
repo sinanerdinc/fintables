@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from fintables.api.auth import login, refresh_token
-from fintables.exceptions import AuthError
+from fintables.exceptions import AuthError, BlockedError
 
 
 @pytest.mark.asyncio
@@ -24,6 +24,18 @@ async def test_login_failure():
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     with pytest.raises(AuthError):
         await login(client, "user", "wrong")
+
+
+@pytest.mark.asyncio
+async def test_login_cloudflare_challenge_is_blocked_error():
+    html = "<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>"
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text=html, headers={"content-type": "text/html"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    with pytest.raises(BlockedError):
+        await login(client, "user", "pass")
 
 
 @pytest.mark.asyncio

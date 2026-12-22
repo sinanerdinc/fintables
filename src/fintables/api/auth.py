@@ -1,7 +1,7 @@
 from typing import Any
 
 from fintables.config import settings
-from fintables.exceptions import AuthError
+from fintables.exceptions import AuthError, BlockedError
 from fintables.i18n import t
 
 
@@ -20,6 +20,15 @@ def _extract_tokens(resp: Any) -> tuple[str, str] | None:
     if not access:
         return None
     return access, data.get("refresh") or data.get("refresh_token") or ""
+
+
+def _is_challenge(resp: Any) -> bool:
+    """True when Cloudflare answered with an HTML challenge page instead of the API."""
+    if resp.status_code != 403:
+        return False
+    ctype = (getattr(resp, "headers", {}).get("content-type") or "").lower()
+    text = (getattr(resp, "text", "") or "").lstrip().lower()
+    return "text/html" in ctype or text.startswith(("<!doctype", "<html"))
 
 
 def _detail(resp: Any) -> str:
@@ -53,6 +62,8 @@ async def login(
         raise AuthError(t("error.login_request_failed", error=type(e).__name__)) from e
 
     if tokens is None:
+        if _is_challenge(resp):
+            raise BlockedError(t("error.blocked"), status_code=resp.status_code, response_text=resp.text)
         raise AuthError(t("error.login_failed", detail=_detail(resp)))
     return tokens
 
