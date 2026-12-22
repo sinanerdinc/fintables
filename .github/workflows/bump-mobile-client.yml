@@ -2,7 +2,7 @@ name: Bump mobile client & release
 
 # One-click release when Fintables forces a new app version:
 # updates src/fintables/mobile_client.json, runs the tests, commits to main,
-# tags the next patch version, creates a GitHub release and publishes to PyPI.
+# tags the next patch version, creates a GitHub release and publishes to PyPI and ghcr.io.
 
 on:
   workflow_dispatch:
@@ -91,5 +91,15 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}
+
+  docker:
+    needs: bump
+    if: inputs.release
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
     with:
       tag: ${{ needs.bump.outputs.tag }}

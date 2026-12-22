@@ -100,6 +100,33 @@ fintables mcp --transport sse
 Alternatif olarak `"env": {"FINTABLES_EMAIL": "...", "FINTABLES_PASSWORD": "..."}` verebilirsiniz.
 `pip` ile kurduysanız `"command": "fintables"` kullanın (sanal ortamdaysanız tam yolu verin, ör. `.venv/bin/fintables`).
 
+### Docker ile çalıştırma
+Her release `ghcr.io/sinanerdinc/fintables` olarak (amd64/arm64) yayınlanır. Varsayılan komut MCP sunucusunu
+HTTP modunda `8000` portunda başlatır:
+
+```bash
+docker run -d --name fintables \
+  -e FINTABLES_EMAIL=... -e FINTABLES_PASSWORD=... \
+  -v fintables-data:/data \
+  -p 127.0.0.1:8000:8000 \
+  ghcr.io/sinanerdinc/fintables:latest
+# MCP adresi: http://127.0.0.1:8000/mcp
+```
+
+HTTP modunda kimlik doğrulama yoktur; sunucuya erişebilen herkes hesabınızla sorgu yapabilir. Bu yüzden portu
+yukarıdaki gibi yalnızca `127.0.0.1`'e açın. Oturum bilgileri (`session.json`) `/data` volume'unda saklanır.
+
+STDIO modunda (Claude Desktop vb.) ya da CLI olarak da kullanılabilir:
+
+```json
+"command": "docker",
+"args": ["run", "-i", "--rm", "--env-file", "/tam/yol/.env", "ghcr.io/sinanerdinc/fintables", "mcp"]
+```
+
+```bash
+docker run --rm --env-file .env ghcr.io/sinanerdinc/fintables search THYAO
+```
+
 ### Salt-okunur varsayılan
 MCP sunucusu varsayılan olarak **yalnızca okuma** araçlarını açar. Not ekleme/silme, portföy oluşturma/silme,
 alım-satım kaydı, favori ve bildirim işlemleri için açıkça izin verin:
@@ -287,6 +314,7 @@ uv run pytest -m e2e       # canlı testler: FINTABLES_EMAIL/PASSWORD gerekir
 - **API değişiklik kontrolü** (`e2e.yml`): her gün canlı okuma testleri; API alan değiştirirse ya da force update
   gelirse haberiniz olur. Repo secret'ları: `FINTABLES_EMAIL`, `FINTABLES_PASSWORD`.
 - **Yayın** (`publish.yml`): GitHub release yayınlanınca PyPI'a gönderir (PyPI Trusted Publishing, token gerekmez).
+- **Docker** (`docker.yml`): GitHub release yayınlanınca `ghcr.io/sinanerdinc/fintables` image'ını oluşturup yükler.
 
 ## Yasal Uyarı (Disclaimer)
 
