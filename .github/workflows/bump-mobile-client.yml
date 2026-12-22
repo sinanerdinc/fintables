@@ -37,6 +37,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
 
       - name: Update mobile_client.json
         run: python scripts/bump_mobile_client.py --build "${{ inputs.build_number }}" --version "${{ inputs.build_version }}"
