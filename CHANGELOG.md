@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 — 2026-12-22
+
+### Added
+- Docker image on `ghcr.io/sinanerdinc/fintables` (amd64/arm64), published on every release. Runs the MCP
+  server over HTTP on port 8000 by default; the session is kept in the `/data` volume.
+- `AGENTS.md`: step-by-step guide that lets an AI assistant install fintables and connect it to Claude Desktop,
+  Claude Code or Cursor. The user logs in in their own terminal, so the password never reaches the model.
+
+### Fixed
+- A Cloudflare challenge during login raises `BlockedError` instead of a misleading
+  "check your FINTABLES_EMAIL and FINTABLES_PASSWORD" `AuthError`.
+
+### Changed
+- PyPI releases use Trusted Publishing (OIDC); `PYPI_API_TOKEN` is no longer needed.
+- GitHub Actions moved to Node 24 versions.
+
 ## 0.2.0 — 2026-12-22
 
 ### Added
